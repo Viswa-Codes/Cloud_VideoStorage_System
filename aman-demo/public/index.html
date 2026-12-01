@@ -94,6 +94,21 @@ Each chunk is drawn as a coloured box: yellow while sending, green when stored, 
       box(n).className = 'box failed';
     }
 
+        // After COMPLETE: ask every 2 seconds until the worker has finished
+    async function waitUntilReady() {
+      let last = '';
+      while (true) {
+        const res = await fetch(`${GATEWAY}/uploads/${upload.cloudName}/${upload.publicId}`, {
+          headers: { 'X-Upload-Token': upload.uploadToken },
+        });
+        const status = await res.json();
+        if (status.status !== last) { log(`Status: ${status.status}`); last = status.status; }
+        if (status.status === 'READY') return log(`Qualities: ${status.renditions.join(', ')}`);
+        if (status.status === 'FAILED') return log(`Processing failed: ${status.error}`);
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+
     // ---------- Upload a list of chunks, PARALLEL at a time, then COMPLETE ----------
     async function uploadChunks(list) {
       controller = new AbortController();
@@ -110,6 +125,7 @@ Each chunk is drawn as a coloured box: yellow while sending, green when stored, 
       if (res.ok) {
         log(`DONE: ${upload.publicId} is ${body.status}`);
         sessionStorage.removeItem('upload');
+        await waitUntilReady();
       } else {
         log(`Not complete yet, missing chunks: ${body.missing?.join(', ')} (click Resume)`);
       }

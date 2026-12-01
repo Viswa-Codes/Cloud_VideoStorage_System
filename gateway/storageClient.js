@@ -1,14 +1,15 @@
-//What it does: all the "talk to the storage node" code in one place, so routes stay short.
+//UPDATED: file paths can contain folders
 
 // Everything the Gateway needs to talk to the storage node, in one place.
 const STORAGE = process.env.STORAGE_NODE_URL;
 const INTERNAL_TOKEN = process.env.INTERNAL_TOKEN;
 
-function pieceUrl(cloud, video, file) {
-  return `${STORAGE}/pieces/${encodeURIComponent(cloud)}/${encodeURIComponent(video)}/${encodeURIComponent(file)}`;
+// file can contain folders, e.g. "hls/360p/seg0.ts": encode each part separately
+export function pieceUrl(cloud, video, file) {
+  const encodedFile = file.split('/').map(encodeURIComponent).join('/');
+  return `${STORAGE}/pieces/${encodeURIComponent(cloud)}/${encodeURIComponent(video)}/${encodedFile}`;
 }
 
-// Stream a request body into the storage node. Returns { status, body }.
 export async function putPiece(cloud, video, file, stream, size, sha256) {
   const response = await fetch(pieceUrl(cloud, video, file), {
     method: 'PUT',

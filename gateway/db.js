@@ -1,3 +1,5 @@
+//UPDATED: new statuses and processing fields
+
 import mongoose from 'mongoose';
 
 // One account = one customer (e.g. Aman's company)
@@ -18,27 +20,31 @@ const apiKeySchema = new mongoose.Schema({
   lastUsedAt: Date,
 }, { timestamps: true });
 
-// NEW: one record per video. During upload it is also the MANIFEST (list of chunks).
+// One record per video: the upload manifest AND, after processing, what was produced
 const videoSchema = new mongoose.Schema({
   cloudName: { type: String, required: true },
   publicId: { type: String, required: true },
-  status: { type: String, enum: ['UPLOADING', 'UPLOADED'], default: 'UPLOADING' },
+  status: {
+    type: String,
+    enum: ['UPLOADING', 'UPLOADED', 'PROCESSING', 'READY', 'FAILED'],
+    default: 'UPLOADING',
+  },
 
-  totalSize: { type: Number, required: true },     // bytes, declared at START
-  chunkSize: { type: Number, required: true },     // e.g. 10 MB
-  totalChunks: { type: Number, required: true },   // e.g. 5
+  totalSize: { type: Number, required: true },
+  chunkSize: { type: Number, required: true },
+  totalChunks: { type: Number, required: true },
+  uploadTokenHash: String,
+  chunks: [{ n: Number, size: Number, sha256: String, _id: false }],
+  lastActivityAt: Date,
 
-  uploadTokenHash: String,                         // hash of the secret upload token
-  chunks: [{                                       // chunks received so far
-    n: Number,                                     //   chunk number (0, 1, 2, ...)
-    size: Number,
-    sha256: String,                                //   fingerprint, kept for later checks
-    _id: false,
-  }],
-  lastActivityAt: Date,                            // for cleaning up abandoned uploads
+  // Filled in by the processing worker
+  source: Object,      // width, height, fps, duration, codec, hasAudio
+  renditions: Array,   // one entry per quality
+  error: String,       // why processing failed
+  readyAt: Date,
 }, { timestamps: true });
 
-// THE CLAIM: only one video per (cloudName, publicId). A second START fails.
+// THE CLAIM: only one video per (cloudName, publicId)
 videoSchema.index({ cloudName: 1, publicId: 1 }, { unique: true });
 
 export const Account = mongoose.model('Account', accountSchema);
@@ -47,6 +53,6 @@ export const Video = mongoose.model('Video', videoSchema);
 
 export async function connectDb() {
   await mongoose.connect(process.env.MONGO_URL);
-  await Video.init();   // make sure the unique index exists BEFORE the first upload
+  await Video.init();
   console.log('Connected to MongoDB');
 }
